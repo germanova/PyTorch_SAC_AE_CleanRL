@@ -11,15 +11,14 @@ import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
 import tyro
-from stable_baselines3.common.buffers import ReplayBuffer
 from torch.utils.tensorboard import SummaryWriter
 from collections import deque
 import matplotlib.pyplot as plt  # just for saving a sample image at start
-from gymnasium.wrappers import RecordEpisodeStatistics, AutoResetWrapper
 # libraries for changing .xml file (adjust camera settings)
 import xml.etree.ElementTree as ET
 import importlib.resources as pkg_resources
 from gymnasium.envs import mujoco
+from gymnasium.wrappers import RecordEpisodeStatistics, ResizeObservation, TransformObservation, GrayScaleObservation, PixelObservationWrapper
 
 
 @dataclass
@@ -91,7 +90,10 @@ class Args:
     gray_scale: bool = True
     """convert image to grayscale"""
     action_repeat: int = 4
-    """action repeat"""
+    """crucial hyperparameter"""
+    image_size: tuple[int, int] = (84, 84)
+    """size of the environment image"""
+
 
 ##################### ENCODER #####################
 
@@ -226,6 +228,7 @@ class PixelDecoder(nn.Module):
             )
         self.deconvs.append(
             nn.ConvTranspose2d(
+                # change padding to (1,0) depending on image size and subsetting
                 num_filters, obs_shape[0], 3, stride=2, output_padding=(1, 1)
             )
         )
@@ -453,9 +456,7 @@ class FrameStack(gym.Wrapper):
         self.env_id = env_id
         self.preprocessing_steps = preprocessing_steps
         self._frames = deque([], maxlen=k)
-        obs = env.reset()
-        self.img = env.render()
-        self.gray_scale_vec = np.array([0.2989, 0.5870, 0.1140])
+        self.img, _ = env.reset()
         self.image_preprocessing()
 
         self.shp = self.img.shape
@@ -470,7 +471,7 @@ class FrameStack(gym.Wrapper):
                 dtype=env.observation_space.dtype
             )
 
-            plt.imshow(self.img, cmap='gray')
+            plt.imshow(self.img)
         else:
 
             self.observation_space = gym.spaces.Box(
@@ -481,7 +482,7 @@ class FrameStack(gym.Wrapper):
                 dtype=env.observation_space.dtype
             )
 
-            plt.imshow(self.img.transpose(1, 2, 0), cmap='gray')
+            plt.imshow(self.img.transpose(1, 2, 0))
 
         plt.title("Final Preprocessed Image")
         plt.savefig('sample_image.png')
@@ -491,27 +492,19 @@ class FrameStack(gym.Wrapper):
 
     def image_preprocessing(self):
 
-        img = self.img
-
-        if self.preprocessing_steps['gray_scale']:
-            img = np.dot(img[..., :3], self.gray_scale_vec)
-        else:
-            img = img.transpose(2, 0, 1)
-
-        self.img = img
+        if not self.preprocessing_steps['gray_scale']:
+            self.img = self.img.transpose(2, 0, 1)
 
     def reset(self, seed=None):
-        obs = self.env.reset(seed=seed)
-        self.img = self.env.render()
+        self.img, _ = self.env.reset(seed=seed)
         self.image_preprocessing()
         for _ in range(self._k):
             self._frames.append(self.img)
         return self._get_obs()
 
     def step(self, action):
-        next_obs, rewards, terminated, truncated, info = self.env.step(
+        self.img, rewards, terminated, truncated, info = self.env.step(
             action)
-        self.img = self.env.render()
         self.image_preprocessing()
 
         self._frames.append(self.img)
@@ -691,6 +684,20 @@ poetry run pip install "stable_baselines3==2.0.0a1"
 
     env = RecordEpisodeStatistics(env)
 
+    #### if gymnasium >= 1.0.0 ####
+    # env = AddRenderObservation(env, render_only=True)
+    # env = ResizeObservation(env, (84, 84))
+    # env = GrayscaleObservation(env)
+    # env = FrameStackObservation(env, 3, padding_type='zero')
+
+    # set env so that obs are images
+    env = PixelObservationWrapper(env, pixels_only=True)
+    env = TransformObservation(env, lambda obs: obs['pixels'])
+    env.observation_space = env.observation_space['pixels']
+    env = ResizeObservation(env, args.image_size)
+
+    if args.gray_scale:
+        env = GrayScaleObservation(env)
     env = FrameStack(env, k=3, env_id=args.env_id,
                      preprocessing_steps=preprocessing_steps)
     assert env.action_space.low.min() >= -1
