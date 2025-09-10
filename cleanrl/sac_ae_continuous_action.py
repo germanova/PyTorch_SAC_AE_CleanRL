@@ -1084,12 +1084,14 @@ poetry run pip install "stable_baselines3==2.0.0a1"
                     ############## ADD AUTOENCODER DATA #################
 
                 ########## SAVE MODEL ################
-                if args.save_model & global_step % 100000 == 0:
+                if (args.save_model & global_step % 100000 == 0) or (args.save_model and (global_step + 1) == args.total_timesteps):
                     model_path = f"runs/{run_name}/{args.exp_name}.pt"
                     torch.save((actor.state_dict(), critic.state_dict(),
                                 decoder.state_dict()), model_path)
-                    # print(f"model saved to {model_path}")
                 ######### SAVE MODEL #################
+
+    if args.save_model and (global_step + 1) == args.total_timesteps:
+        print(f"model saved to {model_path}")
 
     env.close()
     writer.close()
