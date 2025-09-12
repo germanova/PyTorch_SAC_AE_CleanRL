@@ -671,12 +671,15 @@ poetry run pip install "stable_baselines3==2.0.0a1"
     model = env.unwrapped.model
     data = env.unwrapped.data
     # Find the index of the floor geom by its name
-    if args.env_id in ['HalfCheetah-v4', 'Humanoid-v4', 'Hopper-v4', 'Ant-v4', 'Walker2d-v4']:
+    try:
         floor_id = model.geom("floor").id
         # Change the RGBA values of the floor geom
-    # The format is RGBA, with values between 0.0 and 1.0
-    model.geom_rgba[floor_id] = np.array(
-        [0.0, 0.0, 0.0, 0.0])  # This sets the color to green
+        # The format is RGBA, with values between 0.0 and 1.0
+        model.geom_rgba[floor_id] = np.array(
+            [0.0, 0.0, 0.0, 0.0])  # This sets the color to green
+    except Exception as e:
+        print("environment does not have a floor")
+
     ##############################################
 
     preprocessing_steps = {'gray_scale': args.gray_scale}
@@ -896,7 +899,6 @@ poetry run pip install "stable_baselines3==2.0.0a1"
             ####### NOT 100% THE SAME AS ORIGINAL IMPLEMENTATION ############
 
         # TRY NOT TO MODIFY: execute the game and log data.
-
         next_obs, rewards, terminated, truncated, infos = env.step(action)
 
         # TRY NOT TO MODIFY: record rewards for plotting purposes
