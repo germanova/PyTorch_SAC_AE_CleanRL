@@ -1,0 +1,2 @@
+# add the frame_skip parameter selection to some v4 mujoco gymnasium v0.28.1 enviroments
+git+https://github.com/germanova/Gymnasium.git@custom-v0.28.1#egg=gymnasium
