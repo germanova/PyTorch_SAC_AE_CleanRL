@@ -14,11 +14,9 @@ import tyro
 from torch.utils.tensorboard import SummaryWriter
 from collections import deque
 import matplotlib.pyplot as plt  # just for saving a sample image at start
-# libraries for changing .xml file (adjust camera settings)
-import xml.etree.ElementTree as ET
-import importlib.resources as pkg_resources
-from gymnasium.envs import mujoco
 from gymnasium.wrappers import RecordEpisodeStatistics, ResizeObservation, TransformObservation, GrayScaleObservation, PixelObservationWrapper
+# for changing .xml file (adjust camera settings)
+from mujoco_camera.reset_envs_camera import get_camera, get_xml_path, reset_mujoco_cameras
 
 
 @dataclass
@@ -640,22 +638,23 @@ poetry run pip install "stable_baselines3==2.0.0a1"
 
     if args.adjust_camera:
         # change .xml file camera parameters to adjust zoom or camera position
-        path_to_env = str(pkg_resources.files(mujoco)) + '\\assets\\'
+        path_to_env = get_xml_path()
         xml_file = {"HalfCheetah-v4": 'half_cheetah.xml',  # fovy '15', pos '0 -7 0'
                     "Humanoid-v4": 'humanoid.xml',  # fovy '22', pos  '0 -5 -0.5'
                     'Hopper-v4': 'hopper.xml',
                     'Walker2d-v4': 'walker2d.xml',
                     'Ant-v4': 'ant.xml'}
         path_to_env += xml_file[args.env_id]
-        tree = ET.parse(path_to_env)
-        root = tree.getroot()
-        camera = root.find(".//camera[@name='track']")
+        camera, tree = get_camera(path_to_env)
         if camera is not None:
             # Change the value of an attribute
             camera.set('fovy', str(args.camera_fovy))
             camera.set('pos', args.camera_pos)
 
         tree.write(path_to_env)
+
+    else:
+        reset_mujoco_cameras()
 
     try:
         env = gym.make(args.env_id,  render_mode='rgb_array',
@@ -1094,6 +1093,9 @@ poetry run pip install "stable_baselines3==2.0.0a1"
 
     if args.save_model and (global_step + 1) == args.total_timesteps:
         print(f"model saved to {model_path}")
+
+    if args.adjust_camera:
+        reset_mujoco_cameras()
 
     env.close()
     writer.close()
